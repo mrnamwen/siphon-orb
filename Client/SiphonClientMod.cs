@@ -81,6 +81,8 @@ public sealed class SiphonClientMod : IClientMod
         _failedHud = 0;
         _page = 0;
         _context = context;
+        SiphonClientLang.Init(context);
+        SiphonProtocol.UseChinese = SiphonClientLang.IsZh();
         IGameServices game = context.Game;
 
         // 1. Register pure-C# generated DX10 RGBA8 .dds + .dds.header icon files (external overrides win if present).
@@ -126,6 +128,7 @@ public sealed class SiphonClientMod : IClientMod
 
     public void Unload()
     {
+        SiphonClientLang.Reset();
         _unloading = true;
         TryCancel();
         if (_context is { } context)
@@ -165,7 +168,7 @@ public sealed class SiphonClientMod : IClientMod
         {
             _selectedAffixIndex = -1;
             RefreshRowStates();
-            UpdateStatusText(option.DisabledReason ?? "That modifier cannot be selected.", ColorErrorRgba);
+            UpdateStatusText(option.DisabledReason ?? SiphonClientLang.T("That modifier cannot be selected.", "该词缀无法选择。"), ColorErrorRgba);
             return false;
         }
 
@@ -182,7 +185,7 @@ public sealed class SiphonClientMod : IClientMod
 
         if (_selectedAffixIndex < 0)
         {
-            UpdateStatusText("Select an eligible modifier above before confirming.", ColorErrorRgba);
+            UpdateStatusText(SiphonClientLang.T("Select an eligible modifier above before confirming.", "确认前请先从上方选择一条符合条件的词缀。"), ColorErrorRgba);
             SetConfirmEnabled(false);
             return false;
         }
@@ -190,7 +193,7 @@ public sealed class SiphonClientMod : IClientMod
         SiphonAffixOption? chosen = _activePicker.Affixes.FirstOrDefault(a => a.Index == _selectedAffixIndex);
         if (chosen is null || !chosen.Selectable)
         {
-            UpdateStatusText(chosen?.DisabledReason ?? "Selected modifier is no longer valid.", ColorErrorRgba);
+            UpdateStatusText(chosen?.DisabledReason ?? SiphonClientLang.T("Selected modifier is no longer valid.", "所选词缀已失效。"), ColorErrorRgba);
             SetConfirmEnabled(false);
             return false;
         }
@@ -199,8 +202,8 @@ public sealed class SiphonClientMod : IClientMod
         SetConfirmEnabled(false);
         UpdateStatusText(
             _activePicker.Mode == SiphonPickerMode.Steal
-                ? $"Siphoning [{chosen.SlotTag}] {TruncateText(chosen.StatText, 56)}..."
-                : $"Imbuing stored modifier over [{chosen.SlotTag}] {TruncateText(chosen.StatText, 50)}...",
+                ? SiphonClientLang.T($"Siphoning [{chosen.SlotTag}] {TruncateText(chosen.StatText, 56)}...", $"正在吸取 [{chosen.SlotTag}] {TruncateText(chosen.StatText, 56)}…")
+                : SiphonClientLang.T($"Imbuing stored modifier over [{chosen.SlotTag}] {TruncateText(chosen.StatText, 50)}...", $"正在将已储存词缀注入 [{chosen.SlotTag}] {TruncateText(chosen.StatText, 50)}…"),
             ColorGoldRgba);
 
         try
@@ -260,7 +263,7 @@ public sealed class SiphonClientMod : IClientMod
         var emptyBaseFields = new Dictionary<string, object?>
         {
             ["Id"] = SiphonProtocol.EmptyOrbBaseId,
-            ["Name"] = SiphonProtocol.EmptyOrbDisplayName,
+            ["Name"] = SiphonProtocol.EmptyOrbLocalizedName,
             ["HASH32"] = emptyBase?.Hash32 ?? SiphonProtocol.EmptyOrbTypeHash,
         };
         if (hasEmptyVis && emptyVis is not null)
@@ -274,7 +277,7 @@ public sealed class SiphonClientMod : IClientMod
         var chargedBaseFields = new Dictionary<string, object?>
         {
             ["Id"] = SiphonProtocol.ChargedOrbBaseId,
-            ["Name"] = SiphonProtocol.ChargedOrbDisplayName,
+            ["Name"] = SiphonProtocol.ChargedOrbLocalizedName,
             ["HASH32"] = chargedBase?.Hash32 ?? SiphonProtocol.ChargedOrbTypeHash,
         };
         if (hasChargedVis && chargedVis is not null)
@@ -290,6 +293,9 @@ public sealed class SiphonClientMod : IClientMod
             ["StackSize"] = SiphonProtocol.EmptyOrbMaxStack,
             ["CurrencyUseType"] = 2,
             ["Action"] = SiphonProtocol.MagicOrRareTargetAction,
+            ["Directions"] = SiphonProtocol.EmptyOrbDirections,
+            ["XBoxDirections"] = SiphonProtocol.EmptyOrbDirections,
+            ["Description"] = SiphonProtocol.EmptyOrbDescription,
         };
         if (hasEmptyBase && emptyBase is not null)
             emptyCurrencyFields["BaseItemTypesKey"] = emptyBase.RowIndex;
@@ -304,6 +310,9 @@ public sealed class SiphonClientMod : IClientMod
             ["StackSize"] = SiphonProtocol.ChargedOrbMaxStack,
             ["CurrencyUseType"] = 2,
             ["Action"] = SiphonProtocol.MagicOrRareTargetAction,
+            ["Directions"] = SiphonProtocol.ChargedOrbDirections,
+            ["XBoxDirections"] = SiphonProtocol.ChargedOrbDirections,
+            ["Description"] = SiphonProtocol.ChargedOrbDescription,
         };
         if (hasChargedBase && chargedBase is not null)
             chargedCurrencyFields["BaseItemTypesKey"] = chargedBase.RowIndex;
@@ -478,9 +487,11 @@ public sealed class SiphonClientMod : IClientMod
         bool isImbue = picker.Mode == SiphonPickerMode.Imbue;
         bool isMagic = string.Equals(picker.TargetRarity, "Magic", StringComparison.OrdinalIgnoreCase);
 
-        SetLabel("title_label", isImbue ? "Charged Orb of Siphoning" : "Orb of Siphoning");
+        string emptyOrbName = SiphonProtocol.EmptyOrbLocalizedName;
+        string chargedOrbName = SiphonProtocol.ChargedOrbLocalizedName;
+        SetLabel("title_label", isImbue ? chargedOrbName : emptyOrbName);
         SetLabel("subtitle_label", string.IsNullOrWhiteSpace(picker.PromptText)
-            ? "Select an explicit modifier below to siphon into a Charged Orb of Siphoning."
+            ? (SiphonProtocol.UseChinese ? $"从下方选择一条显式词缀，吸取到{chargedOrbName}中。" : $"Select an explicit modifier below to siphon into a {chargedOrbName}.")
             : picker.PromptText);
 
         SetVisible("steal_orb_box", !isImbue);
@@ -490,12 +501,12 @@ public sealed class SiphonClientMod : IClientMod
         {
             string storedSlot = stored.SlotTag.ToUpperInvariant();
             string tierPart = stored.Tier > 0 ? $"  T{stored.Tier}" : string.Empty;
-            SetLabel("stored_mod_title", $"STORED {storedSlot}{tierPart} - CHOOSE A COMPATIBLE MODIFIER BELOW TO REPLACE");
+            SetLabel("stored_mod_title", SiphonClientLang.T($"STORED {storedSlot}{tierPart} - CHOOSE A COMPATIBLE MODIFIER BELOW TO REPLACE", $"已储存 {storedSlot}{tierPart} - 请从下方选择一条兼容词缀进行替换"));
             SetLabel("stored_mod_label", FormatStoredAffixLine(stored));
         }
         else
         {
-            SetLabel("stored_mod_label", "(None)");
+            SetLabel("stored_mod_label", SiphonClientLang.T("(None)", "（无）"));
         }
 
         SetVisible("item_header_rare", !isMagic);
@@ -517,12 +528,12 @@ public sealed class SiphonClientMod : IClientMod
 
         if (_window.Find<IButton>("confirm_button") is { } confirmBtn)
         {
-            confirmBtn.Text = isImbue ? "Replace Modifier" : "Siphon Modifier";
+            confirmBtn.Text = isImbue ? SiphonClientLang.T("Replace Modifier", "替换词缀") : SiphonClientLang.T("Siphon Modifier", "吸取词缀");
         }
 
         SetLabel("cost_label", isImbue
-            ? "Consumes 1 Charged Orb of Siphoning -> replaces chosen modifier on item"
-            : "Consumes 1 Empty Orb of Siphoning -> creates 1 Charged Orb in inventory");
+            ? (SiphonProtocol.UseChinese ? $"消耗 1 枚{chargedOrbName} -> 替换物品上所选词缀" : $"Consumes 1 {chargedOrbName} -> replaces chosen modifier on item")
+            : (SiphonProtocol.UseChinese ? $"消耗 1 枚{emptyOrbName} -> 在背包中创建 1 枚{chargedOrbName}" : $"Consumes 1 {emptyOrbName} -> creates 1 {chargedOrbName} in inventory"));
 
         SetConfirmEnabled(false);
         RefreshRowStates();
@@ -632,6 +643,7 @@ public sealed class SiphonClientMod : IClientMod
         _mountedHud = _failedHud;
         _failedHud = 0;
         _window = loaded;
+        ApplyStaticLocalization(loaded);
         _window.Closed += OnWindowClosed;
 
         for (int i = 0; i < SiphonProtocol.MaxPickerAffixRows; i++)
@@ -909,29 +921,29 @@ public sealed class SiphonClientMod : IClientMod
             if (_activePicker.Mode == SiphonPickerMode.Steal)
             {
                 string chosenShort = TruncateText(selected.StatText, 56);
-                UpdateStatusText($"Remove {chosenShort} from {itemShort}", ColorBoneRgba);
+                UpdateStatusText(SiphonClientLang.T($"Remove {chosenShort} from {itemShort}", $"从{itemShort}移除{chosenShort}"), ColorBoneRgba);
             }
             else
             {
                 string chosenShort = TruncateText(selected.StatText, 36);
-                string storedShort = TruncateText(_activePicker.StoredAffix?.StatText ?? "stored modifier", 36);
-                UpdateStatusText($"Replace {chosenShort} with {storedShort}", ColorBoneRgba);
+                string storedShort = TruncateText(_activePicker.StoredAffix?.StatText ?? SiphonClientLang.T("stored modifier", "已储存词缀"), 36);
+                UpdateStatusText(SiphonClientLang.T($"Replace {chosenShort} with {storedShort}", $"用{storedShort}替换{chosenShort}"), ColorBoneRgba);
             }
         }
         else if (affixes.All(a => !a.Selectable))
         {
             UpdateStatusText(
                 _activePicker.Mode == SiphonPickerMode.Imbue
-                    ? "No compatible modifiers on this item can be replaced by the stored modifier."
-                    : "No eligible modifiers on this item can be siphoned.",
+                    ? SiphonClientLang.T("No compatible modifiers on this item can be replaced by the stored modifier.", "此物品上没有可被已储存词缀替换的兼容词缀。")
+                    : SiphonClientLang.T("No eligible modifiers on this item can be siphoned.", "此物品上没有可吸取的合规词缀。"),
                 ColorErrorRgba);
         }
         else
         {
             UpdateStatusText(
                 _activePicker.Mode == SiphonPickerMode.Imbue
-                    ? "Select a compatible modifier above to preview the replacement."
-                    : "Select an explicit modifier above to preview the siphon.",
+                    ? SiphonClientLang.T("Select a compatible modifier above to preview the replacement.", "从上方选择一条兼容词缀以预览替换结果。")
+                    : SiphonClientLang.T("Select an explicit modifier above to preview the siphon.", "从上方选择一条显式词缀以预览吸取结果。"),
                 ColorMutedRgba);
         }
     }
@@ -946,7 +958,7 @@ public sealed class SiphonClientMod : IClientMod
             return null;
 
         SiphonAffixOption opt = _activePicker.Affixes[dataIndex];
-        string tierPart = opt.Tier > 0 ? $" (Tier {opt.Tier})" : string.Empty;
+        string tierPart = opt.Tier > 0 ? SiphonClientLang.T($" (Tier {opt.Tier})", $"（等阶 {opt.Tier}）") : string.Empty;
         string header = string.IsNullOrWhiteSpace(opt.DisplayName)
             ? $"{opt.SlotTag}{tierPart}"
             : $"{opt.DisplayName} - {opt.SlotTag}{tierPart}";
@@ -959,7 +971,7 @@ public sealed class SiphonClientMod : IClientMod
         if (!opt.Selectable)
         {
             lines.Add(new TooltipLine(
-                opt.DisabledReason ?? "This modifier cannot be selected.",
+                opt.DisabledReason ?? SiphonClientLang.T("This modifier cannot be selected.", "该词缀无法选择。"),
                 "rgb(242, 121, 103)",
                 RgbaColor: ColorErrorRgba));
         }
@@ -967,8 +979,8 @@ public sealed class SiphonClientMod : IClientMod
         {
             lines.Add(new TooltipLine(
                 _activePicker.Mode == SiphonPickerMode.Imbue
-                    ? "Selected for replacement. Click Replace Modifier to confirm."
-                    : "Selected to siphon. Click Siphon Modifier to confirm.",
+                    ? SiphonClientLang.T("Selected for replacement. Click Replace Modifier to confirm.", "已选择用于替换。点击「替换词缀」确认。")
+                    : SiphonClientLang.T("Selected to siphon. Click Siphon Modifier to confirm.", "已选择用于吸取。点击「吸取词缀」确认。"),
                 "rgb(164, 221, 124)",
                 RgbaColor: ColorSuccessRgba));
         }
@@ -976,8 +988,8 @@ public sealed class SiphonClientMod : IClientMod
         {
             lines.Add(new TooltipLine(
                 _activePicker.Mode == SiphonPickerMode.Imbue
-                    ? "Click to choose this modifier to replace."
-                    : "Click to choose this modifier to siphon.",
+                    ? SiphonClientLang.T("Click to choose this modifier to replace.", "点击选择此词缀进行替换。")
+                    : SiphonClientLang.T("Click to choose this modifier to siphon.", "点击选择此词缀进行吸取。"),
                 "rgb(183, 171, 152)",
                 RgbaColor: ColorMutedRgba));
         }
@@ -1055,21 +1067,54 @@ public sealed class SiphonClientMod : IClientMod
         return string.IsNullOrWhiteSpace(opt.DisplayName) ? string.Empty : opt.DisplayName;
     }
 
+    private static void ApplyStaticLocalization(IUiWindow window)
+    {
+        SetControlText(window, "subtitle_label", SiphonProtocol.UseChinese ? $"从下方选择一条显式词缀，吸取到{SiphonProtocol.ChargedOrbLocalizedName}中。" : $"Select an explicit modifier below to siphon into a {SiphonProtocol.ChargedOrbDisplayName}.");
+        SetControlText(window, "stored_mod_title", SiphonClientLang.T("STORED MODIFIER TO IMBUE", "待注入的已储存词缀"));
+        SetControlText(window, "stored_mod_label", SiphonClientLang.T("(None)", "（无）"));
+        SetControlText(window, "item_rare_name_label", SiphonClientLang.T("RARE ITEM", "稀有物品"));
+        SetControlText(window, "item_rare_base_label", SiphonClientLang.T("BASE TYPE", "基底类型"));
+        SetControlText(window, "item_magic_name_label", SiphonClientLang.T("MAGIC ITEM", "魔法物品"));
+        SetControlText(window, "page_prev_label", SiphonClientLang.T("< Prev", "< 上一页"));
+        SetControlText(window, "page_next_label", SiphonClientLang.T("Next >", "下一页 >"));
+        for (int i = 0; i < 6; i++)
+        {
+            SetControlText(window, $"affix_tag_{i}", i < 3 ? SiphonClientLang.T("PREFIX", "前缀") : SiphonClientLang.T("SUFFIX", "后缀"));
+            SetControlText(window, $"affix_label_{i}", SiphonClientLang.T($"Modifier {i + 1}", $"词缀 {i + 1}"));
+        }
+        SetControlText(window, "status_label", SiphonClientLang.T("Select an explicit modifier above to preview the siphon.", "从上方选择一条显式词缀以预览吸取结果。"));
+        SetControlText(window, "cost_label", SiphonProtocol.UseChinese ? $"消耗 1 枚{SiphonProtocol.EmptyOrbLocalizedName} -> 在背包中创建 1 枚{SiphonProtocol.ChargedOrbLocalizedName}" : $"Consumes 1 {SiphonProtocol.EmptyOrbDisplayName} -> creates 1 {SiphonProtocol.ChargedOrbDisplayName} in inventory");
+        SetControlText(window, "confirm_button", SiphonClientLang.T("Siphon Modifier", "吸取词缀"));
+        SetControlText(window, "cancel_button", SiphonClientLang.T("Cancel", "取消"));
+    }
+
+    private static void SetControlText(IUiWindow window, string id, string text)
+    {
+        if (window.Find<IUiControl>(id) is { } control)
+            control.Text = text;
+    }
+
     private static string ShortenDisabledReason(string? disabledReason)
     {
         if (string.IsNullOrWhiteSpace(disabledReason))
-            return "Incompatible";
-        if (disabledReason.Contains("Fractured", StringComparison.OrdinalIgnoreCase))
-            return "Fractured";
+            return SiphonClientLang.T("Incompatible", "不兼容");
+        if (disabledReason.Contains("Fractured", StringComparison.OrdinalIgnoreCase) || disabledReason.Contains("裂解", StringComparison.Ordinal))
+            return SiphonClientLang.T("Fractured", "裂解");
         if (disabledReason.Contains("already has", StringComparison.OrdinalIgnoreCase) ||
+            disabledReason.Contains("已拥有", StringComparison.OrdinalIgnoreCase) ||
+            disabledReason.Contains("已有", StringComparison.OrdinalIgnoreCase) ||
+            disabledReason.Contains("同族", StringComparison.OrdinalIgnoreCase) ||
             disabledReason.Contains("duplicate", StringComparison.OrdinalIgnoreCase) ||
             disabledReason.Contains("family", StringComparison.OrdinalIgnoreCase) ||
             disabledReason.Contains("group", StringComparison.OrdinalIgnoreCase))
-            return "Same family";
+            return SiphonClientLang.T("Same family", "同系列");
         if (disabledReason.Contains("Cross-slot", StringComparison.OrdinalIgnoreCase) ||
             disabledReason.Contains("Prefix", StringComparison.OrdinalIgnoreCase) ||
-            disabledReason.Contains("Suffix", StringComparison.OrdinalIgnoreCase))
-            return "Slot limit";
+            disabledReason.Contains("Suffix", StringComparison.OrdinalIgnoreCase) ||
+            disabledReason.Contains("跨槽位", StringComparison.Ordinal) ||
+            disabledReason.Contains("前缀", StringComparison.Ordinal) ||
+            disabledReason.Contains("后缀", StringComparison.Ordinal))
+            return SiphonClientLang.T("Slot limit", "槽位上限");
         return disabledReason.Length <= 22 ? disabledReason : disabledReason[..21].TrimEnd() + ".";
     }
 
